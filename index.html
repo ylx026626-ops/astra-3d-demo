@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Astra 3D · Stage-4 32-Joint Kinematics & Spring Physics Viewer</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-night: #161420;
+      --bg-panel: rgba(29, 26, 40, 0.90);
+      --bg-card: rgba(41, 36, 56, 0.72);
+      --border: rgba(203, 184, 245, 0.16);
+      --text-main: #f4ede8;
+      --text-muted: #b3abc8;
+      --accent-sage: #95b878;
+      --accent-lavender: #c4a7e7;
+      --accent-rose: #ebbcba;
+      --accent-gold: #f6c177;
+      --danger: #eb6f92;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-night);
+      color: var(--text-main);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 1fr 356px;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #262138 0%, #161420 75%);
+    }
+
+    #viewport {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .hud-pill {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.02em;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-sage);
+      box-shadow: 0 0 8px var(--accent-sage);
+    }
+
+    .brand-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      font-size: 11.5px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--accent-lavender);
+      font-weight: 600;
+    }
+
+    .hud-bottom {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .status-banner {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 11.5px;
+      color: var(--accent-sage);
+      max-width: 72%;
+    }
+
+    .status-banner.error {
+      color: var(--danger);
+      border-color: rgba(235, 111, 146, 0.45);
+    }
+
+    .stub-telemetry {
+      display: none;
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(246, 193, 119, 0.12);
+      border: 1px solid rgba(246, 193, 119, 0.35);
+      color: var(--accent-gold);
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .drop-overlay {
+      position: absolute;
+      inset: 14px;
+      border: 2px dashed var(--accent-lavender);
+      border-radius: 14px;
+      background: rgba(22, 20, 32, 0.84);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .drop-overlay.active {
+      display: flex;
+    }
+
+    .sidebar {
+      background: linear-gradient(180deg, #1d1a28 0%, #171421 100%);
+      border-left: 1px solid var(--border);
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .sidebar::-webkit-scrollbar-thumb {
+      background: rgba(196, 167, 231, 0.25);
+      border-radius: 3px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 12px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 9px;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent-rose);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-main);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+    }
+
+    button:hover {
+      background: rgba(196, 167, 231, 0.14);
+      border-color: rgba(196, 167, 231, 0.42);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button.active {
+      background: rgba(149, 184, 120, 0.22);
+      border-color: var(--accent-sage);
+      color: #eaf6df;
+    }
+
+    button.mini {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+
+    .toggle-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px 10px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    .toggle-item input[type="checkbox"] {
+      accent-color: var(--accent-sage);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .slider-meta, .expr-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .val {
+      color: var(--accent-gold);
+      font-size: 11px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-lavender);
+      cursor: pointer;
+      height: 5px;
+    }
+
+    .expr-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+    }
+
+    .expr-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .expr-readout {
+      margin-top: 8px;
+      padding: 6px 8px;
+      background: rgba(15, 13, 22, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 10.5px;
+      color: var(--accent-lavender);
+      word-break: break-all;
+      line-height: 1.4;
+    }
+
+    select {
+      width: 100%;
+      background: rgba(15, 13, 22, 0.85);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .row-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .row-actions > button {
+      flex: 1;
+    }
+
+    .render-mode-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .render-mode-grid button {
+      text-align: left;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .render-mode-tag {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (max-width: 920px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        grid-template-rows: 54vh 46vh;
+      }
+      .sidebar {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <main class="stage-wrap" id="stageWrap">
+      <canvas id="viewport"></canvas>
+
+      <div class="hud-top">
+        <div class="hud-pill">
+          <div class="brand-title">
+            <span class="brand-dot"></span>
+            <span>Astra 3D · Stage-4 Kinematics &amp; Spring Bench</span>
+          </div>
+          <div class="brand-sub">
+            Zero-build ES Module · Three.js Y-up (+Z front, +Y up, 1.000 m) · Drag &amp; drop .glb / .asplat / .json / .pt / .splat
+          </div>
+          <div class="stub-telemetry" id="stubTelemetry"></div>
+        </div>
+
+        <div class="hud-pill stats-row">
+          <div class="stat-item">
+            <span class="stat-label">Frame Rate</span>
+            <span class="stat-value" id="fpsStat">-- FPS</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Joints</span>
+            <span class="stat-value" id="boneStat">-- / 32</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Springs</span>
+            <span class="stat-value" id="springStat">-- active</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Spring Energy</span>
+            <span class="stat-value" id="energyStat">0.00 J · 0.0 mm</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Adapter</span>
+            <span class="stat-value" id="adapterStat">ArmatureProxyRenderer</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="status-banner" id="statusBanner">Initializing Three.js scene...</div>
+        <div class="hud-pill" style="display:flex; gap:6px;">
+          <button class="mini" id="resetCameraBtn">Reset Camera</button>
+          <button class="mini" id="loadFileBtn">Load File</button>
+          <input type="file" id="fileInput" accept=".glb,.gltf,.asplat,.json,.pt,.splat,.ply" hidden />
+        </div>
+      </div>
+
+      <div class="drop-overlay" id="dropOverlay">
+        <div style="font-size:16px; font-weight:700; color:var(--accent-lavender);">
+          Drop Astra Asset (.glb / .asplat / .json / .pt / .splat)
+        </div>
+        <div style="font-size:12px; color:var(--text-muted);">
+          GLB replaces armature rig · .asplat loads live GPU-skinned 3DGS · JSON updates 32-joint spring parameters
+        </div>
+      </div>
+    </main>
+
+    <aside class="sidebar">
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">Pose Presets</span>
+          <span class="mono" style="font-size:11px; color:var(--text-muted);">32-joint FK</span>
+        </div>
+        <div class="preset-grid">
+          <button class="active" data-preset="idle">Idle Breathing</button>
+          <button data-preset="ear_twitch">Cat Ear Twitch</button>
+          <button data-preset="tail_wag">Tail Wag</button>
+          <button data-preset="wave_r">Right Hand Wave</button>
+          <button data-preset="happy_jump">Happy Jump / Sway</button>
+          <button data-preset="apose">Reset A-Pose</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">Tracking &amp; Viewport</span>
+        </div>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <input type="checkbox" id="gazeToggle" checked />
+            <span>Mouse Gaze</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="skeletonToggle" checked />
+            <span>Skeleton Helper</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="wireframeToggle" />
+            <span>Wireframe</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="datumToggle" checked />
+            <span>1.0m Datum</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">15 Secondary Spring Bones</span>
+          <label class="toggle-item" style="font-size:11.5px;">
+            <input type="checkbox" id="springToggle" checked />
+            <span>Enabled</span>
+          </label>
+        </div>
+        <div class="slider-group">
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span>Stiffness Multiplier</span>
+              <span class="mono val" id="stiffnessVal">1.00x</span>
+            </div>
+            <input type="range" id="stiffnessSlider" min="0.2" max="2.5" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span>Damping Multiplier</span>
+              <span class="mono val" id="dampingVal">1.00x</span>
+            </div>
+            <input type="range" id="dampingSlider" min="0.2" max="2.5" step="0.05" value="1.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span>Gravity Multiplier</span>
+              <span class="mono val" id="gravityVal">1.00x</span>
+            </div>
+            <input type="range" id="gravitySlider" min="0.0" max="2.5" step="0.05" value="1.0" />
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">12-Dim Expression Vector</span>
+          <button class="mini" id="resetExprBtn">Zero</button>
+        </div>
+        <div class="expr-grid" id="exprSliders"></div>
+        <div class="expr-readout mono" id="exprJsonReadout">[0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00]</div>
+        <div class="row-actions">
+          <button class="mini" id="copyExprBtn">Copy expr_vec12 JSON</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">Renderer Adapter Seam</span>
+          <span class="mono" style="font-size:10.5px; color:var(--accent-sage);">terra-desktop-pet</span>
+        </div>
+        <div class="render-mode-grid" id="renderModeGroup">
+          <button class="active" data-render-mode="armature">
+            <span>Armature Proxy (.glb)</span>
+            <span class="render-mode-tag">Mesh</span>
+          </button>
+          <button data-render-mode="splat">
+            <span>WebGL 3DGS Splats (.asplat)</span>
+            <span class="render-mode-tag">3DGS</span>
+          </button>
+          <button data-render-mode="overlay">
+            <span>Overlay (GLB + 3DGS)</span>
+            <span class="render-mode-tag">Align</span>
+          </button>
+        </div>
+        <div class="slider-group" id="splatControlsRow" style="display:none;">
+          <div class="slider-row">
+            <div class="slider-meta">
+              <span>Splat Scale</span>
+              <span class="mono val" id="splatScaleVal">1.00x</span>
+            </div>
+            <input type="range" id="splatScaleSlider" min="0.5" max="2.5" step="0.05" value="1.0" />
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
